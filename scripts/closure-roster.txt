@@ -1,6 +1,7 @@
 # Every skill, agent, and persona file expected to ship. Regenerate ONLY after reviewing a sync:
 # verify-closure.sh --write-roster
 skills/compound-engineering/.agents/skills/ce-skill-work/SKILL.md
+skills/compound-engineering/skills/afg/SKILL.md
 skills/compound-engineering/skills/ce-babysit-pr/SKILL.md
 skills/compound-engineering/skills/ce-bakeoff/SKILL.md
 skills/compound-engineering/skills/ce-brainstorm/SKILL.md
@@ -12,7 +13,7 @@ skills/compound-engineering/skills/ce-code-review/references/personas/api-contra
 skills/compound-engineering/skills/ce-code-review/references/personas/correctness-reviewer.md
 skills/compound-engineering/skills/ce-code-review/references/personas/data-migration-reviewer.md
 skills/compound-engineering/skills/ce-code-review/references/personas/deployment-verification-agent.md
-skills/compound-engineering/skills/ce-code-review/references/personas/julik-frontend-races-reviewer.md
+skills/compound-engineering/skills/ce-code-review/references/personas/frontend-races-reviewer.md
 skills/compound-engineering/skills/ce-code-review/references/personas/learnings-researcher.md
 skills/compound-engineering/skills/ce-code-review/references/personas/maintainability-reviewer.md
 skills/compound-engineering/skills/ce-code-review/references/personas/performance-reviewer.md
@@ -20,7 +21,6 @@ skills/compound-engineering/skills/ce-code-review/references/personas/previous-c
 skills/compound-engineering/skills/ce-code-review/references/personas/project-standards-reviewer.md
 skills/compound-engineering/skills/ce-code-review/references/personas/reliability-reviewer.md
 skills/compound-engineering/skills/ce-code-review/references/personas/security-reviewer.md
-skills/compound-engineering/skills/ce-code-review/references/personas/swift-ios-reviewer.md
 skills/compound-engineering/skills/ce-code-review/references/personas/testing-reviewer.md
 skills/compound-engineering/skills/ce-commit-push-pr/SKILL.md
 skills/compound-engineering/skills/ce-commit/SKILL.md
@@ -45,8 +45,10 @@ skills/compound-engineering/skills/ce-doc-review/references/personas/security-le
 skills/compound-engineering/skills/ce-doc-review/references/personas/whole-doc-reviewer.md
 skills/compound-engineering/skills/ce-dogfood/SKILL.md
 skills/compound-engineering/skills/ce-explain/SKILL.md
+skills/compound-engineering/skills/ce-explain/references/agents/behavior-trace-scout.md
 skills/compound-engineering/skills/ce-explain/references/agents/work-recap-scout.md
 skills/compound-engineering/skills/ce-handoff/SKILL.md
+skills/compound-engineering/skills/ce-help/SKILL.md
 skills/compound-engineering/skills/ce-ideate/SKILL.md
 skills/compound-engineering/skills/ce-ideate/references/agents/issue-intelligence-analyst.md
 skills/compound-engineering/skills/ce-ideate/references/agents/learnings-researcher.md
@@ -61,8 +63,6 @@ skills/compound-engineering/skills/ce-plan/references/agents/agent-native-planni
 skills/compound-engineering/skills/ce-plan/references/agents/architecture-strategist.md
 skills/compound-engineering/skills/ce-plan/references/agents/best-practices-researcher.md
 skills/compound-engineering/skills/ce-plan/references/agents/data-integrity-guardian.md
-skills/compound-engineering/skills/ce-plan/references/agents/data-migration-reviewer.md
-skills/compound-engineering/skills/ce-plan/references/agents/deployment-verification-agent.md
 skills/compound-engineering/skills/ce-plan/references/agents/framework-docs-researcher.md
 skills/compound-engineering/skills/ce-plan/references/agents/git-history-analyzer.md
 skills/compound-engineering/skills/ce-plan/references/agents/learnings-researcher.md
@@ -85,13 +85,18 @@ skills/compound-engineering/skills/ce-proof/SKILL.md
 skills/compound-engineering/skills/ce-prototype/SKILL.md
 skills/compound-engineering/skills/ce-resolve-pr-feedback/SKILL.md
 skills/compound-engineering/skills/ce-resolve-pr-feedback/references/agents/pr-comment-resolver.md
+skills/compound-engineering/skills/ce-retro/SKILL.md
+skills/compound-engineering/skills/ce-retro/references/agents/session-miner.md
 skills/compound-engineering/skills/ce-retune/SKILL.md
 skills/compound-engineering/skills/ce-riffrec-feedback-analysis/SKILL.md
 skills/compound-engineering/skills/ce-setup/SKILL.md
 skills/compound-engineering/skills/ce-simplify-code/SKILL.md
 skills/compound-engineering/skills/ce-simplify-code/references/personas/code-quality-reviewer.md
 skills/compound-engineering/skills/ce-simplify-code/references/personas/code-reuse-reviewer.md
+skills/compound-engineering/skills/ce-simplify-code/references/personas/comment-reviewer.md
 skills/compound-engineering/skills/ce-simplify-code/references/personas/efficiency-reviewer.md
+skills/compound-engineering/skills/ce-simplify-code/references/personas/structure-reviewer.md
+skills/compound-engineering/skills/ce-simplify-code/references/personas/test-value-reviewer.md
 skills/compound-engineering/skills/ce-strategy/SKILL.md
 skills/compound-engineering/skills/ce-sweep/SKILL.md
 skills/compound-engineering/skills/ce-sweep/references/agents/media-analyzer.md
@@ -102,6 +107,7 @@ skills/compound-engineering/skills/ce-work/references/agents/figma-design-sync.m
 skills/compound-engineering/skills/ce-work/references/agents/implementation-worker.md
 skills/compound-engineering/skills/ce-worktree/SKILL.md
 skills/compound-engineering/skills/lfg/SKILL.md
+skills/compound-engineering/skills/wtf/SKILL.md
 skills/mattpocock/skills/engineering/ask-matt/SKILL.md
 skills/mattpocock/skills/engineering/code-review/SKILL.md
 skills/mattpocock/skills/engineering/codebase-design/SKILL.md
