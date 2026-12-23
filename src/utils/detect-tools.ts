@@ -69,8 +69,11 @@ const detectableTools: DetectableTool[] = [
   {
     name: "antigravity",
     detectPaths: (home, cwd) => [
+      path.join(cwd, ".antigravity-plugin"),
       path.join(cwd, ".agy"),
       path.join(home, ".gemini", "antigravity-cli"),
+      path.join(home, ".gemini", "antigravity"),
+      path.join(home, ".gemini", "config", "plugins"),
     ],
   },
   {
@@ -102,12 +105,4 @@ export async function detectInstalledTools(
     results.push({ name: target.name, detected, reason })
   }
   return results
-}
-
-export async function getDetectedTargetNames(
-  home?: string,
-  cwd: string = process.cwd(),
-): Promise<string[]> {
-  const tools = await detectInstalledTools(home, cwd)
-  return tools.filter((t) => t.detected).map((t) => t.name)
 }

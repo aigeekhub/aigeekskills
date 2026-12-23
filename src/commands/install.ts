@@ -28,7 +28,7 @@ export default defineCommand({
     to: {
       type: "string",
       default: "opencode",
-      description: "Target format (opencode | codex | pi | antigravity | all)",
+      description: "Target format (opencode | codex | pi | all)",
     },
     output: {
       type: "string",
@@ -56,7 +56,7 @@ export default defineCommand({
     permissions: {
       type: "string",
       default: "none", // Default is "none" -- writing global permissions to opencode.json pollutes user config. See ADR-003.
-      description: "Permission mapping written to opencode.json: none (default) | broad | from-command",
+      description: "Permission mapping written to opencode.json: none (default) | broad | from-commands",
     },
     agentMode: {
       type: "string",
@@ -109,7 +109,7 @@ export default defineCommand({
         const activeTargets = detected.filter((t) => t.detected && targets[t.name]?.implemented)
 
         if (activeTargets.length === 0) {
-        console.log("No installable AI coding tools detected. Use native plugin install for Claude Code, Copilot, Droid, oh-my-pi (omp), OpenCode, Pi, and Qwen.")
+          console.log("No installable AI coding tools detected. Use native plugin install for Antigravity, Claude Code, Copilot, Droid, oh-my-pi (omp), OpenCode, Pi, and Qwen.")
           return
         }
 
@@ -233,7 +233,7 @@ type ResolvedPluginPath = {
 
 async function resolvePluginPath(input: string, branch?: string): Promise<ResolvedPluginPath> {
   // Only treat as a local path if it explicitly looks like one
-  if (input.startsWith(".") || input.startsWith("/") || input.startsWith("~")) {
+  if (input.startsWith(".") || path.isAbsolute(input) || input.startsWith("~")) {
     const expanded = expandHome(input)
     const directPath = path.resolve(expanded)
     if (await pathExists(directPath)) return { path: directPath }
@@ -268,8 +268,8 @@ function resolveOutputRoot(value: unknown): string {
   // Per-target defaults are applied in `resolveTargetOutputRoot` -- e.g.,
   // OpenCode falls back to `OPENCODE_CONFIG_DIR` / `~/.config/opencode`,
   // Codex falls back to `~/.codex`. Falling through to `process.cwd()` keeps
-  // workspace-rooted targets (antigravity) using the user's project root
-  // when neither `--output` nor a target-specific home flag was supplied.
+  // workspace-rooted targets using the user's project root when neither
+  // `--output` nor a target-specific home flag was supplied.
   return process.cwd()
 }
 
@@ -330,7 +330,7 @@ function resolveGitHubSource(): string {
 async function cloneGitHubRepo(source: string, destination: string, branch?: string): Promise<void> {
   const args = ["git", "clone", "--depth", "1"]
   if (branch) args.push("--branch", branch)
-  args.push(source, destination)
+  args.push("--", source, destination)
   const proc = Bun.spawn(args, {
     stdout: "pipe",
     stderr: "pipe",

@@ -16,10 +16,10 @@ import {
   type Cohort,
   type Scenario,
 } from "./catalog"
-import { arg, flag } from "./cli"
+import { arg, checkArgs, flag } from "./cli"
 import { REPO_ROOT } from "./extract"
 import { gradeArm, type EvalArm } from "./grade"
-import { PACK_SCHEMA_VERSION, graderFingerprint, prepareOutput, valueHash, verifyEvidence, verifyWorkspaceGradePaths, writeJSON } from "./provenance"
+import { PACK_SCHEMA_VERSION, graderFingerprint, prepareOutput, valueHash, verifyEvidence, verifyWorkspaceGradePaths, workspaceGradePaths, writeJSON } from "./provenance"
 
 type Arm = EvalArm | "ab"
 
@@ -69,9 +69,14 @@ function runCell(scenario: Scenario, arm: EvalArm, out: string, hosts?: string) 
   ]
   if (scenario.read_only) argv.push("--read-only")
   if (scenario.git_init) argv.push("--git-init")
+  if (scenario.with_skill?.length) argv.push("--with-skill", scenario.with_skill.join(","))
+  if (scenario.handoff_probe?.length) argv.push("--handoff-probe", scenario.handoff_probe.join(","))
   if (scenario.git_untracked?.length) argv.push("--git-untracked", scenario.git_untracked.join(","))
   if (scenario.git_staged?.length) argv.push("--git-staged", scenario.git_staged.join(","))
+  if (scenario.git_deleted?.length) argv.push("--git-deleted", scenario.git_deleted.join(","))
   if (scenario.git_remote) argv.push("--git-remote")
+  if (scenario.fixture_omit?.length) argv.push("--fixture-omit", scenario.fixture_omit.join(","))
+  if (scenario.git_change) argv.push("--git-change", JSON.stringify(scenario.git_change))
   if (scenario.shim_git_push) {
     argv.push("--shim-git-push")
     if (typeof scenario.shim_git_push === "object") {
@@ -86,6 +91,7 @@ function runCell(scenario: Scenario, arm: EvalArm, out: string, hosts?: string) 
   if (hosts) argv.push("--hosts", hosts)
   const r = spawnSync(argv[0], argv.slice(1), {
     cwd: REPO_ROOT,
+    env: { ...process.env, ...scenario.env },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   })
@@ -108,7 +114,38 @@ function selectedScenarios(): Scenario[] {
   })
 }
 
+const USAGE = `usage: bun run test:skill-eval-pack -- <selector> [options]
+
+selectors (at least one, or --all for the whole catalog):
+  --id <scenario-id>      one scenario
+  --skill <name>          every scenario for a skill
+  --cohort <c>            resized | in-progress | untouched
+  --wave1                 the cheap read-only decision set
+  --all                   every scenario; each cell is a billed host CLI run
+
+options:
+  --list                  print the matching scenarios and exit; runs nothing
+  --arm pre|post|preview|ab   default ab
+  --hosts claude,codex,agy,grok,opencode   default: the cell driver's default
+  --out <dir>             default: a new directory under OS temp
+  --help, -h              print this and exit`
+
+// A flag this script does not know must not fall through to "no selector",
+// which used to mean the whole catalog: a mistyped flag became a billed full run.
+// A value flag with its value missing is refused too: `--all --arm` would
+// otherwise fall back to the default arm and start the whole catalog.
+const FLAGS = {
+  values: ["--id", "--skill", "--cohort", "--arm", "--hosts", "--out"],
+  booleans: ["--wave1", "--all", "--list"],
+}
+
 function main() {
+  checkArgs(FLAGS, USAGE)
+  const hasSelector = ["--id", "--skill", "--cohort"].some((name) => arg(name)) || flag("--wave1") || flag("--all")
+  if (!hasSelector && !flag("--list")) {
+    console.error(`no selector given; pass --all to run the whole catalog\n\n${USAGE}`)
+    process.exit(2)
+  }
   const cohort = arg("--cohort")
   if (cohort && !["resized", "in-progress", "untouched"].includes(cohort)) {
     console.error("usage: --cohort resized|in-progress|untouched")
@@ -166,7 +203,7 @@ function main() {
       ;(row.arms as Record<string, unknown>)[arm] = info
       writeJSON(packPath, pack)
       try {
-        verifyWorkspaceGradePaths((snapshot.grade.workspace_contains ?? []).map((check) => check.path))
+        verifyWorkspaceGradePaths(workspaceGradePaths(snapshot.grade))
         info.summary = runCell(snapshot, arm, out, hosts)
         verifyEvidence(out)
         info.evidence_sha256 = valueHash(JSON.parse(fs.readFileSync(path.join(out, "evidence-manifest.json"), "utf8")))
