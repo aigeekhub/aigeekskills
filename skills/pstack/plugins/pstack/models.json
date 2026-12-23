@@ -1,37 +1,79 @@
 {
-  "singleRoleDefault": "claude-opus-5",
-  "panel": ["claude-opus-5", "claude-fable-5-1", "claude-sonnet-5"],
-  "available": [
-    { "label": "Opus 5", "slug": "claude-opus-5" },
-    { "label": "Opus 4.8", "slug": "claude-opus-4-8" },
-    { "label": "Opus 4.6", "slug": "claude-opus-4-6" },
-    { "label": "Fable 5.1", "slug": "claude-fable-5-1" },
-    { "label": "Sonnet 5", "slug": "claude-sonnet-5" },
-    { "label": "Sonnet 4.6", "slug": "claude-sonnet-4-6" },
-    { "label": "Haiku 4.5", "slug": "claude-haiku-4-5" }
-  ],
+  "tiers": {
+    "default": "opus",
+    "strongest": "fable",
+    "worker": "sonnet",
+    "panel": ["opus", "fable", "sonnet", "haiku"]
+  },
+  "efforts": ["low", "medium", "high", "xhigh", "max"],
+  "defaultEffort": "session",
+  "available": ["opus", "fable", "sonnet", "haiku"],
   "roles": [
-    { "role": "feature, refactoring", "models": ["claude-opus-5"], "skill": "poteto-mode" },
-    { "role": "bug-fix", "models": ["claude-fable-5-1"], "skill": "poteto-mode" },
-    { "role": "perf-issue", "models": ["claude-fable-5-1"], "skill": "poteto-mode" },
-    { "role": "hillclimb", "models": ["claude-fable-5-1"], "skill": "poteto-mode" },
-    { "role": "judgment and prose", "models": ["claude-opus-5"], "skill": "poteto-mode" },
-    { "role": "strongest judgment", "models": ["claude-fable-5-1"], "skill": "poteto-mode" },
-    { "role": "how explorer", "models": ["claude-opus-5"], "skill": "how" },
-    { "role": "how explainer", "models": ["claude-opus-5"], "skill": "how" },
-    { "role": "why investigators", "models": ["claude-opus-5"], "skill": "why" },
-    { "role": "why synthesizer", "models": ["claude-opus-5"], "skill": "why" },
-    { "role": "reflect tooling", "models": ["claude-opus-5"], "skill": "reflect" },
-    { "role": "reflect judgment, divergent, synthesizer", "models": ["claude-opus-5"], "skill": "reflect" },
+    { "role": "feature, refactoring", "models": "worker", "skill": "poteto-mode" },
+    { "role": "bug-fix", "models": "default", "skill": "poteto-mode" },
+    { "role": "perf-issue", "models": "default", "skill": "poteto-mode" },
+    { "role": "hillclimb", "models": "default", "skill": "poteto-mode" },
+    { "role": "judgment and prose", "models": "default", "skill": "poteto-mode" },
+    { "role": "strongest judgment", "models": "strongest", "skill": "poteto-mode" },
     { "role": "arena runners", "models": "panel", "skill": "arena" },
     { "role": "arena cross-judge pool", "models": "panel", "skill": "arena" },
-    { "role": "swarm workers", "models": ["claude-opus-5"], "skill": "swarm" },
-    { "role": "architect runners", "models": "panel", "skill": "architect" },
-    { "role": "interrogate reviewers", "models": "panel", "skill": "interrogate" }
+    { "role": "swarm workers", "models": "default", "skill": "swarm" },
+    { "role": "interrogate reviewers", "models": "panel", "skill": "interrogate" },
+    { "role": "thermos reviewers", "models": "default", "skill": "thermos" },
+    { "role": "no-comments reviewer", "models": "default", "skill": "no-comments" }
   ],
   "codex": {
-    "singleRoleExample": "gpt-5.6-sol",
-    "strongestRoleExample": "gpt-6-astra",
-    "panelQuad": ["gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]
+    "default": "gpt-6.2-sol",
+    "strongest": "gpt-6.2-astra",
+    "worker": "gpt-6.2-sol",
+    "panel": ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
+  },
+  "pi": {
+    "fallback": "anthropic",
+    "minimaxFlagship": "MiniMax-M4",
+    "preferred": {
+      "anthropic": {
+        "opus": "anthropic/claude-opus-5-6",
+        "sonnet": "anthropic/claude-sonnet-5-6"
+      }
+    },
+    "models": {
+      "anthropic": {
+        "opus": "anthropic/claude-opus-5-5",
+        "fable": "anthropic/claude-fable-5-2",
+        "sonnet": "anthropic/claude-sonnet-5-5",
+        "haiku": "anthropic/claude-haiku-5-5"
+      },
+      "openai": {
+        "opus": "openai/gpt-6.1-sol",
+        "fable": "openai/gpt-6-astra",
+        "sonnet": "openai/gpt-6.1-sol",
+        "haiku": "openai/gpt-6-luna"
+      },
+      "openai-codex": {
+        "opus": "openai-codex/gpt-6.1-sol",
+        "fable": "openai-codex/gpt-6-astra",
+        "sonnet": "openai-codex/gpt-6.1-sol",
+        "haiku": "openai-codex/gpt-6-luna"
+      },
+      "minimax": {
+        "opus": "minimax/MiniMax-M3",
+        "fable": "minimax/MiniMax-M3",
+        "sonnet": "minimax/MiniMax-M3.1-Flash",
+        "haiku": "minimax/MiniMax-M3.1-Flash"
+      },
+      "minimax-cn": {
+        "opus": "minimax-cn/MiniMax-M3",
+        "fable": "minimax-cn/MiniMax-M3",
+        "sonnet": "minimax-cn/MiniMax-M3.1-Flash",
+        "haiku": "minimax-cn/MiniMax-M3.1-Flash"
+      }
+    }
+  },
+  "muse": {
+    "default": "muse-wonder-1.0",
+    "strongest": "muse-wonder-full-1.0",
+    "worker": "muse-spark-1.3",
+    "panel": ["muse-wonder-full-1.0", "muse-wonder-1.0", "muse-spark-1.3"]
   }
 }

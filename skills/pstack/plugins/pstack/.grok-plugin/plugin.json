@@ -1,0 +1,9 @@
+{
+  "name": "pstack",
+  "version": "1.0.1",
+  "description": "pstack workflows and skills for Grok Build",
+  "skills": [
+    "./skills",
+    "./grok/skills"
+  ]
+}
