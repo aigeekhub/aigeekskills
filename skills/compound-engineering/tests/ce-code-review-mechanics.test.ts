@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync } from "fs"
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync } from "fs"
 import { tmpdir } from "os"
 import path from "path"
 import { spawnSync } from "node:child_process"
@@ -10,6 +10,10 @@ setDefaultTimeout(20_000)
 const SKILL_DIR = path.join(process.cwd(), "skills", "ce-code-review")
 const SCOPE_SCRIPT = path.join(SKILL_DIR, "scripts", "review-scope.py")
 const FINDINGS_SCRIPT = path.join(SKILL_DIR, "scripts", "findings-mechanics.py")
+
+const CHILD_ENV = { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT }
+// PYTHONCOERCECLOCALE=0 and PYTHONUTF8=0 keep Python on the C locale's ascii codec.
+const NON_UTF8_LOCALE = { ...CHILD_ENV, LC_ALL: "C", LANG: "C", LC_CTYPE: "C", PYTHONUTF8: "0", PYTHONCOERCECLOCALE: "0" }
 
 function run(command: string, args: string[], cwd?: string, input?: string) {
   return spawnSync(command, args, { cwd, input, encoding: "utf8" })
@@ -34,6 +38,13 @@ function fixtureRepo() {
 }
 
 describe("ce-code-review deterministic mechanics", () => {
+  test("Stage 4 never joins dispatch assets into one shell output", () => {
+    const dispatch = readFileSync(path.join(SKILL_DIR, "references", "dispatch-reviewers.md"), "utf8")
+    const instruction = dispatch.split("Before assembling any spawn prompt,")[1]?.split("\n\n")[0] ?? ""
+
+    expect(instruction).toMatch(/never join files into one shell output/i)
+  })
+
   test("scope helper counts structured text toward changed_lines and does not hard-block on markdown", () => {
     const { dir, base } = fixtureRepo()
     mkdirSync(path.join(dir, "docs"))
@@ -310,6 +321,145 @@ describe("ce-code-review deterministic mechanics", () => {
     expect(scope.hard_block_full).toBe(false)
   })
 
+  function commitDeadFiles(dir: string, files: Record<string, string>) {
+    for (const [name, body] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
+      writeFileSync(path.join(dir, name), body)
+    }
+    git(dir, "add", ".")
+    git(dir, "commit", "-qm", "add soon-dead files")
+    return git(dir, "rev-parse", "HEAD")
+  }
+
+  test("scope helper keeps whole-file deletions out of the full floor and reports them separately", () => {
+    const { dir } = fixtureRepo()
+    const body = (n: number) => Array.from({ length: n }, (_, i) => `export const n${i} = ${i}`).join("\n") + "\n"
+    const pruneBase = commitDeadFiles(dir, {
+      "src/dead-a.ts": body(150),
+      "src/dead-b.ts": body(150),
+      "assets/logo.png": "\u0000\u0001binary\u0000",
+    })
+    git(dir, "rm", "-q", "src/dead-a.ts", "src/dead-b.ts", "assets/logo.png")
+    writeFileSync(path.join(dir, "service.ts"), "export const value = 2\n")
+    git(dir, "add", ".")
+
+    const result = run("python3", [SCOPE_SCRIPT, "--base", pruneBase], dir)
+    expect(result.status).toBe(0)
+    const scope = JSON.parse(result.stdout)
+
+    expect(scope.deleted_files).toEqual(["assets/logo.png", "src/dead-a.ts", "src/dead-b.ts"])
+    expect(scope.deleted_exec_nontest_lines).toBe(300)
+    expect(scope.deleted_band).toBe("large")
+    expect(scope.exec_nontest_lines).toBe(2)
+    expect(scope.uncounted_files).toBe(0)
+    expect(scope.size_band).toBe("small")
+    expect(scope.hard_block_full).toBe(false)
+    expect(scope.changed_files).toContain("src/dead-a.ts")
+  })
+
+  test("scope helper counts a deleted non-ASCII source file as executable and reports its plain path", () => {
+    const { dir } = fixtureRepo()
+    const body = Array.from({ length: 220 }, (_, i) => `export const n${i} = ${i}`).join("\n") + "\n"
+    const pruneBase = commitDeadFiles(dir, { "src/café.ts": body })
+    git(dir, "rm", "-q", "src/café.ts")
+
+    const scope = JSON.parse(run("python3", [SCOPE_SCRIPT, "--base", pruneBase], dir).stdout)
+
+    expect(scope.deleted_files).toEqual(["src/café.ts"])
+    expect(scope.deleted_exec_nontest_lines).toBe(220)
+    expect(scope.deleted_band).toBe("large")
+  })
+
+  test("scope helper decodes non-ASCII git paths as UTF-8 under a non-UTF-8 locale", () => {
+    const { dir, base } = fixtureRepo()
+    mkdirSync(path.join(dir, "src"))
+    writeFileSync(path.join(dir, "src", "café.ts"), "export const a = 1\n")
+    writeFileSync(path.join(dir, "src", "“quoted”.ts"), "export const b = 1\n")
+    git(dir, "add", ".")
+
+    const result = spawnSync("python3", [SCOPE_SCRIPT, "--base", base], {
+      cwd: dir,
+      encoding: "utf8",
+      env: NON_UTF8_LOCALE,
+    })
+    expect(result.status).toBe(0)
+    const scope = JSON.parse(result.stdout)
+
+    expect(scope.status).toBe("complete")
+    expect(scope.changed_files).toEqual(["src/café.ts", "src/“quoted”.ts"])
+  })
+
+  test("scope helper completes when a changed git path holds non-UTF-8 bytes", () => {
+    const { dir, base } = fixtureRepo()
+    // Argv can't carry a raw 0xe9 byte on every OS, and APFS rejects it as a file name, so stage it through stdin.
+    const blob = run("git", ["hash-object", "-w", "--stdin"], dir, "x = 1\n").stdout.trim()
+    const stage = spawnSync("git", ["update-index", "--index-info"], {
+      cwd: dir,
+      env: CHILD_ENV,
+      input: Buffer.concat([Buffer.from(`100644 ${blob}\tcaf`), Buffer.from([0xe9]), Buffer.from(".ts\n")]),
+    })
+    expect(stage.status).toBe(0)
+    git(dir, "-c", "commit.gpgSign=false", "commit", "-qm", "latin-1 path")
+
+    const result = spawnSync("python3", [SCOPE_SCRIPT, "--base", base, "--head", "HEAD"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: CHILD_ENV,
+    })
+    expect(result.status).toBe(0)
+    const scope = JSON.parse(result.stdout)
+
+    expect(scope.status).toBe("complete")
+    expect(scope.changed_files).toEqual(["caf\udce9.ts"])
+  })
+
+  test("scope helper finds the learnings corpus in a non-ASCII repo directory under a non-UTF-8 locale", () => {
+    const parent = mkdtempSync(path.join(tmpdir(), "ce-review-scope-"))
+    const dir = path.join(parent, "repo-café")
+    mkdirSync(path.join(dir, "docs", "solutions"), { recursive: true })
+    git(dir, "init", "-q", "-b", "main")
+    git(dir, "-c", "user.email=eval@example.com", "-c", "user.name=Eval", "-c", "commit.gpgSign=false", "commit", "-q", "--allow-empty", "-m", "base")
+
+    const result = spawnSync("python3", [SCOPE_SCRIPT, "--base", "HEAD"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: NON_UTF8_LOCALE,
+    })
+    expect(result.status).toBe(0)
+    expect(JSON.parse(result.stdout).has_learnings_corpus).toBe(true)
+  })
+
+  test("scope helper still hard-blocks a deleted file whose path class forces full", () => {
+    const { dir } = fixtureRepo()
+    const pruneBase = commitDeadFiles(dir, { "db/migrate/001_add_users.rb": "class AddUsers; end\n" })
+    git(dir, "rm", "-q", "db/migrate/001_add_users.rb")
+
+    const result = run("python3", [SCOPE_SCRIPT, "--base", pruneBase], dir)
+    const scope = JSON.parse(result.stdout)
+
+    expect(scope.deleted_files).toEqual(["db/migrate/001_add_users.rb"])
+    expect(scope.deleted_band).toBe("small")
+    expect(scope.hard_block_classes).toContain("migrations")
+    expect(scope.hard_block_full).toBe(true)
+  })
+
+  test("scope helper counts deletions inside a surviving file toward the full floor", () => {
+    const { dir } = fixtureRepo()
+    const body = Array.from({ length: 250 }, (_, i) => `export const n${i} = ${i}`).join("\n") + "\n"
+    const pruneBase = commitDeadFiles(dir, { "service.ts": body })
+    writeFileSync(path.join(dir, "service.ts"), "export const value = 1\n")
+    git(dir, "add", ".")
+
+    const result = run("python3", [SCOPE_SCRIPT, "--base", pruneBase], dir)
+    const scope = JSON.parse(result.stdout)
+
+    expect(scope.deleted_files).toEqual([])
+    expect(scope.deleted_band).toBe("none")
+    expect(scope.exec_nontest_lines).toBeGreaterThanOrEqual(250)
+    expect(scope.size_band).toBe("large")
+    expect(scope.hard_block_full).toBe(true)
+  })
+
   test("scope helper recognizes a test_*.py module outside a tests/ directory", () => {
     const { dir, base } = fixtureRepo()
     mkdirSync(path.join(dir, "pkg"))
@@ -497,8 +647,8 @@ describe("ce-code-review deterministic mechanics", () => {
   test("scope helper reports a declared pack independently of the learnings corpus", () => {
     const { dir, base } = packsFixture()
     writeFileSync(
-      path.join(dir, ".compound-engineering", "config.yaml"),
-      "packs:\n  - source: compound-packs/house-rules\n",
+      path.join(dir, "compound.yaml"),
+      "uses:\n  - source: compound-packs/house-rules\n",
     )
     const declared = JSON.parse(run("python3", [SCOPE_SCRIPT, "--base", base], dir).stdout)
     expect(declared.declared_packs).toBe(true)
@@ -509,8 +659,8 @@ describe("ce-code-review deterministic mechanics", () => {
   test("scope helper does not evaluate declared_packs in remote scope", () => {
     const { dir, base } = packsFixture()
     writeFileSync(
-      path.join(dir, ".compound-engineering", "config.yaml"),
-      "packs:\n  - source: compound-packs/house-rules\n",
+      path.join(dir, "compound.yaml"),
+      "uses:\n  - source: compound-packs/house-rules\n",
     )
     // Remote scope passes --head; the local config is not the reviewed tree's
     // config, so the helper reports null without running the resolver at all.
@@ -524,8 +674,8 @@ describe("ce-code-review deterministic mechanics", () => {
     const { dir, base } = packsFixture()
     // The learnings pass surfaces the resolver error in Coverage, so it must still be selected.
     writeFileSync(
-      path.join(dir, ".compound-engineering", "config.yaml"),
-      "packs:\n  - source: compound-packs/does-not-exist\n",
+      path.join(dir, "compound.yaml"),
+      "uses:\n  - source: compound-packs/does-not-exist\n",
     )
     const broken = JSON.parse(run("python3", [SCOPE_SCRIPT, "--base", base], dir).stdout)
     expect(broken.declared_packs).toBe(true)

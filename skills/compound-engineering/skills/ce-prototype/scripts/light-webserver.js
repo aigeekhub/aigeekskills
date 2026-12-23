@@ -13,7 +13,7 @@ const DEFAULT_URL_HOST = "localhost"
 const IDLE_TIMEOUT_MS = Number(process.env.CE_LIGHT_WEB_IDLE_TIMEOUT_MS) || 30 * 60 * 1000
 const LIFECYCLE_CHECK_MS = Number(process.env.CE_LIGHT_WEB_LIFECYCLE_CHECK_MS) || 60 * 1000
 const WAIT_TIMEOUT_MS = Number(process.env.CE_LIGHT_WEB_WAIT_TIMEOUT_MS) || 30 * 1000
-const SSE_GRACE_MS = Number(process.env.CE_LIGHT_WEB_SSE_GRACE_MS) || 5000
+const SSE_GRACE_MS = Number(process.env.CE_LIGHT_WEB_SSE_GRACE_MS) || 30000
 const BODY_LIMIT = 64 * 1024
 // Reserved URL namespace for the overlay, so a screen's own /annotate.js or
 // /annotate.css under screens/ is never shadowed.
@@ -24,6 +24,41 @@ const OVERLAY_FILES = {
 }
 // A Host header is reflected into the served document only in this shape.
 const HOST_HEADER = /^[A-Za-z0-9.\-]+(:\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](:\d{1,5})?$/
+const IPV4_LITERAL = /^\d{1,3}(\.\d{1,3}){3}$/
+
+// The host a request names, lowercased and without its port, or null when the
+// Host header is missing or not in HOST_HEADER's shape.
+function requestHostname(req) {
+  const host = req.headers.host
+  if (typeof host !== "string" || !HOST_HEADER.test(host)) return null
+  if (host.startsWith("[")) return host.slice(0, host.indexOf("]") + 1).toLowerCase()
+  return host.replace(/:\d+$/, "").toLowerCase()
+}
+
+// A page reaches this server under a DNS name only if that name resolves here,
+// and any website can make its own name resolve to 127.0.0.1 (DNS rebinding).
+// Such a page would be same-origin with this server and could read screens,
+// receive the session cookie, and post annotations. So a request must name the
+// server by a loopback name, an IP literal (which no DNS answer can stand in
+// for), or the exact --host it was started with.
+function allowedHost(req, bindHost) {
+  const hostname = requestHostname(req)
+  if (!hostname) return false
+  if (hostname === "localhost" || hostname.endsWith(".localhost")) return true
+  if (IPV4_LITERAL.test(hostname) || hostname.startsWith("[")) return true
+  return typeof bindHost === "string" && hostname === bindHost.toLowerCase()
+}
+
+// A browser names the page that sent a request in Origin. State-changing routes
+// take no request from another origin: SameSite cookies still flow between
+// localhost ports, so a page on another local port could otherwise post here.
+// Callers without a browser (wait, tests) send no Origin.
+function sameOriginOrNone(req) {
+  const origin = req.headers.origin
+  if (origin === undefined) return true
+  return typeof origin === "string" && typeof req.headers.host === "string" &&
+    origin.toLowerCase() === `http://${req.headers.host.toLowerCase()}`
+}
 
 function usage() {
   return [
@@ -164,17 +199,19 @@ function getRunningInfo(options) {
   }
 }
 
-function sessionHasEnded(options) {
+// The recorded end of this root's session, or null while it is live or unknown.
+function sessionEnd(options) {
   try {
-    return Boolean(readJson(options.infoFile).session_ended)
+    const info = readJson(options.infoFile)
+    return info.session_ended ? { reason: info.session_end_reason || null } : null
   } catch {
-    return false
+    return null
   }
 }
 
-function exitSessionEnded() {
+function exitSessionEnded({ reason }) {
   process.exitCode = 1
-  jsonOut({ status: "session-ended" })
+  jsonOut({ status: "session-ended", ...(reason ? { reason } : {}) })
 }
 
 // Containment has to survive symlinks: path.resolve is lexical, so a link
@@ -509,14 +546,22 @@ function parseAnnotation(raw, options) {
   const screen = screenForPage(options, body.page)
   if (!screen) return null
   const textSnippet = typeof body.textSnippet === "string" ? body.textSnippet : null
-  const rect = body.rect && typeof body.rect === "object" && !Array.isArray(body.rect) ? body.rect : null
+  const variant =
+    Array.isArray(body.variant) && body.variant.length > 0 && body.variant.every((name) => typeof name === "string")
+      ? body.variant
+      : null
+  const plainObject = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : null)
+  const rect = plainObject(body.rect)
+  const point = plainObject(body.point)
   return {
     id: randomUUID(),
     screen,
     comment,
     selector,
     textSnippet,
+    variant,
     rect,
+    point,
   }
 }
 
@@ -690,7 +735,8 @@ async function wait(options) {
   if (!info?.port) {
     // Idle/owner shutdown records session_ended and exits; wait must still
     // report that terminal status rather than "not running".
-    if (sessionHasEnded(options)) return exitSessionEnded()
+    const ended = sessionEnd(options)
+    if (ended) return exitSessionEnded(ended)
     console.error("Server is not running")
     process.exit(2)
   }
@@ -705,7 +751,8 @@ async function wait(options) {
     try {
       response = await fetch(url)
     } catch {
-      if (sessionHasEnded(options)) return exitSessionEnded()
+      const ended = sessionEnd(options)
+      if (ended) return exitSessionEnded(ended)
       process.exit(2)
     }
     if (response.status === 200 || response.status === 410) {
@@ -734,6 +781,7 @@ async function serve(options) {
   const waiters = []
   const sseClients = new Set()
   let sessionEnded = false
+  let sessionEndReason = null
   let publishedInfo = null
   let sawSseClient = false
   let sseGraceTimer = null
@@ -744,11 +792,17 @@ async function serve(options) {
     lastActivity = Date.now()
   }
 
-  function endSession() {
+  function endedBody() {
+    return { status: "session-ended", ...(sessionEndReason ? { reason: sessionEndReason } : {}) }
+  }
+
+  // reason: user-ended | connection-lost | idle | owner-exited | stopped
+  function endSession(reason) {
     if (sessionEnded) return
     sessionEnded = true
+    sessionEndReason = reason
     if (publishedInfo && options.infoFile) {
-      publishedInfo = { ...publishedInfo, session_ended: true }
+      publishedInfo = { ...publishedInfo, session_ended: true, session_end_reason: reason }
       try {
         fs.writeFileSync(options.infoFile, `${JSON.stringify(publishedInfo, null, 2)}\n`)
       } catch {
@@ -766,7 +820,7 @@ async function serve(options) {
     flushHeld()
     broadcastAnnotations()
     fulfillWaiters()
-    const body = `${JSON.stringify({ status: "session-ended" })}\n`
+    const body = `${JSON.stringify(endedBody())}\n`
     const draining = []
     while (waiters.length > 0) {
       const parked = waiters.shift()
@@ -865,7 +919,7 @@ async function serve(options) {
   function requireLiveAnnotate(req, res) {
     if (!requireAnnotateToken(req, res)) return false
     if (sessionEnded) {
-      sendJson(res, 410, { status: "session-ended" })
+      sendJson(res, 410, endedBody())
       return false
     }
     return true
@@ -957,12 +1011,21 @@ async function serve(options) {
     if (pendingDocuments.size > 0 || sessionEnded) return
     if (sseGraceTimer) clearTimeout(sseGraceTimer)
     sseGraceTimer = setTimeout(() => {
-      if (sseClients.size === 0 && pendingDocuments.size === 0) endSession()
+      if (sseClients.size === 0 && pendingDocuments.size === 0) endSession("connection-lost")
     }, SSE_GRACE_MS)
     sseGraceTimer.unref()
   }
 
   async function handleRequest(req, res) {
+    if (!allowedHost(req, options.host)) {
+      res.writeHead(421, { "Content-Type": "text/plain; charset=utf-8" })
+      res.end("Unrecognized host; open this server at localhost or its IP address\n")
+      return
+    }
+    if (req.method === "POST" && !sameOriginOrNone(req)) {
+      sendJson(res, 403, { error: "cross-origin request" })
+      return
+    }
     const urlPath = req.url.split("?")[0].split("#")[0]
 
     if (req.method === "GET" && urlPath === "/version") {
@@ -979,6 +1042,8 @@ async function serve(options) {
       if (req.method === "GET" && urlPath === "/wait") {
         unbindPendingFromSocket(req.socket)
         if (!requireAnnotateToken(req, res)) return
+        // A waiting agent is attending the session; an open tab alone is not.
+        touch()
         broadcastIfChanged()
         completeWorking()
         if (annotationQueue.length > 0) {
@@ -986,7 +1051,7 @@ async function serve(options) {
           return
         }
         if (sessionEnded) {
-          sendJson(res, 410, { status: "session-ended" })
+          sendJson(res, 410, endedBody())
           return
         }
         const parked = { res, timer: null }
@@ -1019,7 +1084,7 @@ async function serve(options) {
         }
         // The session can end while the body is still arriving.
         if (sessionEnded) {
-          sendJson(res, 410, { status: "session-ended" })
+          sendJson(res, 410, endedBody())
           return
         }
         const record = parseAnnotation(raw, options)
@@ -1048,8 +1113,8 @@ async function serve(options) {
       if (req.method === "POST" && urlPath === "/session/end") {
         unbindPendingFromSocket(req.socket)
         if (!requireAnnotateToken(req, res)) return
-        endSession()
-        sendJson(res, 200, { status: "session-ended" })
+        endSession("user-ended")
+        sendJson(res, 200, endedBody())
         return
       }
 
@@ -1172,20 +1237,23 @@ async function serve(options) {
   // server.close waits for those forever; end the session so they drain.
   // CLI `stop` sends SIGTERM; without this handler the process exits before
   // waiters receive session-ended.
-  function shutdown() {
-    Promise.resolve(endSession()).finally(() => {
+  function shutdown(reason) {
+    Promise.resolve(endSession(reason)).finally(() => {
       server.close(() => process.exit(0))
       server.closeAllConnections()
     })
   }
-  process.on("SIGTERM", shutdown)
-  process.on("SIGINT", shutdown)
+  process.on("SIGTERM", () => shutdown("stopped"))
+  process.on("SIGINT", () => shutdown("stopped"))
 
   const idleTimer = setInterval(() => {
+    // A parked wait is ongoing activity for as long as it stays connected,
+    // however the wait timeout compares with the idle budget.
+    if (waiters.length > 0) touch()
     if (options.ownerPid && !processAlive(options.ownerPid)) {
-      shutdown()
+      shutdown("owner-exited")
     } else if (Date.now() - lastActivity > IDLE_TIMEOUT_MS) {
-      shutdown()
+      shutdown("idle")
     }
   }, LIFECYCLE_CHECK_MS)
   idleTimer.unref()

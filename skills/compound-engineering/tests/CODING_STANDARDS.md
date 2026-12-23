@@ -1,0 +1,46 @@
+# Test and Eval Coding Standards
+
+Criteria for `tests/**`, including `tests/skill-eval-cell/`, on top of the root `CODING_STANDARDS.md`.
+
+## Suite mechanics
+
+- A test file never depends on another file's leftovers, and it writes only inside its own `mktemp` directory. The suite runs files in parallel worker processes.
+- A flaky `TimeoutError` is not answered with a `retry` count: a retry runs inside the same wedged worker, and `scripts/run-tests.ts` already re-runs timeout-only failures in a fresh process.
+- No test or script pins a worker count.
+- A test file is split or sized by its measured run time, not its line count.
+
+## Guards that can fail
+
+- Each new contract pin or eval grade goes red on the regressing variant. The PR shows that, or the reviewer can see it from the assertion.
+- A pin reads the file or field that owns the rule, not a concatenated corpus. Its needle does not also match the task prompt, a negation (`commented` inside `non-commented`), or neighboring text.
+- A guard that cannot fail reports false safety and costs more than a missing one.
+- A fake of an external service returns every field the real service returns that the decision under test should depend on, whether or not the code reads it yet, and it changes the state a real write would change. A fake shaped only by what the code reads cannot show what the code forgot (`docs/solutions/skill-design/unattended-landing-gates-fail-on-assumptions-their-fake-shares.md`).
+- A fake of an external service can fail the way the real one does. Code that promises to go on when a read fails is tested with the service not answering at all, and not only with a not-found answer. A fake that can only say found or not found cannot show what an outage does.
+
+## Evals
+
+- A grade for a mutation or for an action the skill must take (a commit, a push, a dispatch, a handoff to another skill) checks an artifact the model cannot author: commits since the seed revision, workspace bytes, or shim and handoff-probe logs. Trailers and narration alone let a regression grade itself green.
+- A read-only probe that stops at one gate may grade the value it declares (`declared`), because that value is the decision under test. It never stands in for an action: a row whose claim is that something happened runs live and grades the artifact.
+- A forbidden call fails loudly under the shim and is graded from the shim's log.
+- `baseline_ref` is an immutable SHA reachable from `main`. A row that grades behavior the baseline lacks is `post_only`.
+- A scenario for a skill or prompt asset that another skill invokes passes exactly what that caller passes, including what the caller resolves before invoking it (a mode token, a scope, the artifact root or search roots), and nothing more. A missing caller fact changes where the agent looks, so an arm can fail or diverge for a reason other than the change under test (`docs/solutions/skill-design/callee-skill-evals-need-caller-shaped-tasks.md`).
+- A fixture's documents (notes, logs, issue text) agree with what its code does when run, including failure rates and units. Hosts run the fixture to check the story, so a mismatch outweighs the variable the row tests and confounds both rows of a target-and-control pair.
+
+## Hermetic tests
+
+- Child processes get an environment built from an allowlist, or one with every harness, proxy, and session variable scrubbed (`CODEX_*`, `CLAUDE_*`, `HTTP_PROXY`).
+- Fixture repos set branch name and signing explicitly. Tests that depend on permissions account for running as root.
+- Tests synchronize on observable state, never a fixed sleep.
+- A test that runs a bundled script that inspects a repository points it at a throwaway repo.
+
+## Subprocess budgets
+
+- A file that spawns subprocesses sets a file-level `setDefaultTimeout`.
+- Each subprocess scenario is its own case (`test.each`), not one iteration of a loop inside a single test.
+- No per-test override is lower than the file default.
+
+## Settled: answer with the standard
+
+- Requests to replace a string pin with a fresh-agent eval: behavioral evals are best-effort evidence, not CI (AGENTS.md "What belongs where").
+- Timeout raises without a reproduction or timing: answer with the measured run.
+- Repo conventions applied to fixture content: fixtures model other repos.

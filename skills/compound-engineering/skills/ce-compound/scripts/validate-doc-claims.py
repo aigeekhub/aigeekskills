@@ -22,7 +22,9 @@ citations against the repository:
        (deleted/uncommitted vs stale checkout). Tokens missing everywhere
        are flagged only when path-shaped; slash-delimited identifiers
        (branch names, git refs, provider/model IDs) and slash-prefixed
-       URL routes are skipped.
+       URL routes are skipped. A `:N` or `:A-B` suffix on a path that
+       exists in the working tree is also checked: a line, or range end,
+       past the end of that file is flagged as a stale line number.
     2. Cited commit SHAs (7-40 hex chars with at least one digit and one
        a-f letter) resolve to commits, classified by reachability from
        HEAD and the upstream default branch. Session ids, content hashes
@@ -50,6 +52,8 @@ The script never touches the network (no fetch); classification uses
 whatever refs exist locally. Run a best-effort `git fetch --quiet` first
 when freshness matters. Pure stdlib (no third-party deps).
 """
+from __future__ import annotations
+
 import os
 import re
 import subprocess
@@ -209,9 +213,31 @@ def cites_a_commit(prefix: str) -> bool:
     )
 
 
+LINE_REF_RE = re.compile(r":(\d+)(?:-(\d+))?$")
+
+
+def trim_token(token: str) -> str:
+    return token.strip().rstrip(".,;")
+
+
+def cited_line_end(token: str) -> int | None:
+    m = LINE_REF_RE.search(trim_token(token))
+    if not m:
+        return None
+    return int(m.group(2) or m.group(1))
+
+
+def count_lines(path: str) -> int | None:
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    return data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
+
+
 def normalize_path(token: str) -> str:
-    token = token.strip().rstrip(".,;")
-    token = re.sub(r":\d+(-\d+)?$", "", token)  # strip `:line` / `:a-b` refs
+    token = LINE_REF_RE.sub("", trim_token(token))
     if token.startswith("./"):
         token = token[2:]
     return token
@@ -245,7 +271,7 @@ def main(argv: list[str]) -> int:
     if not os.path.isfile(doc_path):
         usage_fail(f"file not found: {doc_path}")
 
-    with open(doc_path) as f:
+    with open(doc_path, encoding="utf-8") as f:
         text = f.read()
 
     doc_dir = os.path.dirname(os.path.abspath(doc_path))
@@ -314,6 +340,8 @@ def main(argv: list[str]) -> int:
     # --- 1. Cited repo paths ----------------------------------------------
     checked_paths = 0
     seen_paths: set[str] = set()
+    seen_line_refs: set[tuple[str, int]] = set()
+    line_totals: dict[str, int | None] = {}
     base = repo_root if in_git else os.getcwd()
     for raw in BACKTICK_RE.findall(body):
         token = normalize_path(raw)
@@ -334,10 +362,25 @@ def main(argv: list[str]) -> int:
             check = os.path.relpath(resolved, os.path.realpath(base))
             if check.startswith(".."):
                 continue  # escapes the repo — not checkable as a repo path
+        full = os.path.join(base, check)
+        line_end = cited_line_end(raw)
+        if line_end is not None and (check, line_end) not in seen_line_refs:
+            seen_line_refs.add((check, line_end))
+            if full not in line_totals:
+                line_totals[full] = count_lines(full)
+            total = line_totals[full]
+            if total is not None and line_end > total:
+                flags.append(
+                    f"FLAG line `{raw.strip()}`{loc_suffix(raw)} — {check} has "
+                    f"{total} line{'' if total == 1 else 's'}, so line {line_end} "
+                    "is past its end: a stale or memory-drafted line number. "
+                    "Cite the function, class, or config key instead, or "
+                    "annotate it as a pre-fix state."
+                )
         if check in seen_paths:
             continue
         seen_paths.add(check)
-        if os.path.exists(os.path.join(base, check)):
+        if os.path.exists(full):
             checked_paths += 1
             continue
         tracked_head = head_has_path(check)
@@ -360,12 +403,13 @@ def main(argv: list[str]) -> int:
                 f"{upstream}: stale checkout? Annotate or verify against upstream."
             )
         else:
-            where = (
-                f"working tree or {upstream}" if upstream else "working tree"
-            )
             flags.append(
-                f"FLAG path `{token}`{loc} — not found in {where}. Fix the "
-                "citation, or annotate it as historical (e.g. removed by this fix)."
+                f"FLAG path `{token}`{loc} — not found under {base}"
+                + (f" or {upstream}" if upstream else "")
+                + ". Only that location was searched; check other repos or "
+                "stores before treating the citation as wrong. Fix the "
+                "citation, or annotate it as historical (e.g. removed by "
+                "this fix)."
             )
 
     # --- 2. Cited commit SHAs ----------------------------------------------

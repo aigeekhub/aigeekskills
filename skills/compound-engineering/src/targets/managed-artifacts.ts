@@ -148,6 +148,23 @@ export async function writeManagedInstallManifest(
   await writeJson(path.join(managedDir, MANAGED_INSTALL_MANIFEST), manifest)
 }
 
+// Claimed before any write: with the manifest written only last, an install that
+// fails partway leaves files every later install preserves as unmanaged.
+export async function entriesToClaim(
+  rootDir: string,
+  owned: readonly string[],
+  current: readonly string[],
+  escaped: boolean,
+): Promise<string[]> {
+  const claimed = new Set(owned)
+  if (escaped) return [...claimed]
+  for (const entry of current) {
+    if (claimed.has(entry)) continue
+    if (!(await lstatOrNull(resolveArtifactPath(rootDir, entry)))) claimed.add(entry)
+  }
+  return [...claimed]
+}
+
 export async function cleanupRemovedManagedDirectories(
   rootDir: string,
   manifest: ManagedInstallManifest | null,
@@ -168,6 +185,10 @@ export async function cleanupRemovedManagedDirectories(
     // Never delete through a symlink node even when the stale manifest still
     // claims ownership.
     if (await isPreservedSymlink(targetPath)) continue
+    if (!(await isPathWithinRoot(rootDir, targetPath))) {
+      console.warn(`Skipping ${targetPath}: resolves outside the managed store (not modified)`)
+      continue
+    }
     await fs.rm(targetPath, { recursive: true, force: true })
   }
 }
@@ -185,6 +206,10 @@ export async function cleanupRemovedManagedFiles(
     if (!isSafeManagedPath(rootDir, relativePath)) continue
     const targetPath = resolveArtifactPath(rootDir, relativePath)
     if (await isPreservedSymlink(targetPath)) continue
+    if (!(await isPathWithinRoot(rootDir, targetPath))) {
+      console.warn(`Skipping ${targetPath}: resolves outside the managed store (not modified)`)
+      continue
+    }
     await fs.rm(targetPath, { force: true })
   }
 }
@@ -193,11 +218,16 @@ export async function cleanupRemovedManagedFiles(
 // subsequent copy/write -- writing through a preserved symlink would clobber
 // the user's fork, which is worse than not overwriting at all).
 export async function cleanupCurrentManagedDirectory(
+  rootDir: string,
   targetDir: string,
   manifest: ManagedInstallManifest | null,
   group: string,
   entryName: string,
 ): Promise<boolean> {
+  if (!(await isPathWithinRoot(rootDir, targetDir))) {
+    console.warn(`Skipping ${targetDir}: resolves outside the managed store (not modified)`)
+    return true
+  }
   const stat = await lstatOrNull(targetDir)
   if (!stat) return false
   if (stat.isSymbolicLink()) {
@@ -267,21 +297,26 @@ export async function isPreservedSymlink(targetPath: string): Promise<boolean> {
 }
 
 /**
- * Realpath of the nearest existing ancestor of `targetPath` (the path itself
- * when it exists). A not-yet-created descendant cannot introduce a new symlink
- * hop, so resolving the nearest existing ancestor is enough to decide whether
- * `targetPath` escapes a root -- and it lets the containment check run before a
- * fresh store directory has been created.
+ * `targetPath` with symlinks resolved on its nearest existing ancestor (the
+ * path itself when it exists) and the not-yet-created remainder re-attached.
+ * A not-yet-created descendant cannot introduce a new symlink hop, so this is
+ * enough to decide whether `targetPath` escapes a root -- and it lets the
+ * containment check run before a fresh store directory has been created. The
+ * remainder must be kept: dropping it would collapse a missing root and a
+ * missing sibling of that root onto the same existing parent, and the sibling
+ * would then read as contained.
  */
 async function realpathNearestExisting(targetPath: string): Promise<string> {
   let current = path.resolve(targetPath)
+  const missing: string[] = []
   for (;;) {
     try {
-      return await fs.realpath(current)
+      return path.join(await fs.realpath(current), ...missing)
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err
       const parent = path.dirname(current)
-      if (parent === current) return current
+      if (parent === current) return path.join(current, ...missing)
+      missing.unshift(path.basename(current))
       current = parent
     }
   }
@@ -303,7 +338,7 @@ async function realpathNearestExisting(targetPath: string): Promise<string> {
  */
 export function isContainedPath(rootResolved: string, targetResolved: string): boolean {
   const rel = path.relative(rootResolved, targetResolved)
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
 export async function isPathWithinRoot(rootDir: string, targetPath: string): Promise<boolean> {
