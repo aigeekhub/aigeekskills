@@ -23,7 +23,7 @@ token|ready-for-agent|Matt Pocock triage label name (triage, to-spec, to-tickets
 
 # --- link: relative-link targets that are placeholders or examples, not real files ---
 link|link|literal placeholder in mattpocock wayfinder SKILL.md
-link|./src/ordering/CONTEXT.md|example path illustrating a user's repo layout (domain-modeling)
-link|./src/billing/CONTEXT.md|example path illustrating a user's repo layout (domain-modeling)
-link|./src/fulfillment/CONTEXT.md|example path illustrating a user's repo layout (domain-modeling)
+link|./src/ordering/GLOSSARY.md|example path illustrating a user's repo layout (domain-modeling GLOSSARY-FORMAT.md)
+link|./src/billing/GLOSSARY.md|example path illustrating a user's repo layout (domain-modeling GLOSSARY-FORMAT.md)
+link|./src/fulfillment/GLOSSARY.md|example path illustrating a user's repo layout (domain-modeling GLOSSARY-FORMAT.md)
 link|./src/packages/README.md|example path illustrating a user's repo layout (setup-ts-deep-modules)
