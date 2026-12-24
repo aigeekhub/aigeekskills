@@ -35,8 +35,8 @@ The scope is what the user names. Otherwise it is the branch diff from its merge
 <!-- fenix:doctrine:end -->
 
 **Autonomous mode.** When the FENIX activation check reports on, resolve intent from the sources
-already listed above — user message, commit messages, PR description, the code itself — in that
-order, rather than asking. State which source won in the paragraph itself, and log it as a trail row (format in the box above) (`reversible=yes`; stating an intent commits nothing). This does not change
+above — the user's message, the commits, the PR description — and then from the code itself, in that
+order, rather than asking. State which source won in the restatement, and log it as a trail row (format in the box above) (`reversible=yes`; stating an intent commits nothing). This does not change
 the configured reviewer-panel size in `~/.claude/pstack-models.md` — autonomy resolves the one
 blocking question here, not the cost of running the panel.
 

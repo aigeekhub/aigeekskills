@@ -39,11 +39,11 @@ would otherwise block: Output Contract selection, depth classification, and the 
 menu all resolve to their pipeline-mode path rather than asking. This reuses upstream's own
 non-interactive machinery instead of adding a second one beside it.
 
-What pipeline mode does not give you is an audit trail. Per the FENIX decision trail, log one trail row (format in the box above) for each resolved-without-asking decision — the Output Contract
-tier picked, the depth classification, and any scope call-out the interactive path would have
-surfaced. Per Rule 2, when a call is genuinely unclear, prefer the lighter contract (Chat brief over
-Durable) and the narrower scope; both are easy to widen later, and widening a plan is cheaper than
-unwinding a plan that assumed too much. `reversible=yes` for all of these — a plan document is never
+What pipeline mode does not give you is an audit trail. Per the FENIX decision trail, log one trail row (format in the box above) for each resolved-without-asking decision — the depth
+classification and any scope call-out the interactive path would have surfaced. Pipeline mode always
+writes a Durable plan, since nobody is there to act on a chat reply. Per Rule 2, when a scope call is
+genuinely unclear, prefer the narrower scope; widening a plan later is cheaper than unwinding one that
+assumed too much. `reversible=yes` for all of these — a plan document is never
 itself an irreversible action. When autonomous mode is off, this section does not apply.
 
 ## Interaction Method

@@ -78,11 +78,11 @@ changed), note it plainly in the Step 5 report, and keep triaging everything els
 doesn't hinge on that choice. A babysit run that stalls entirely because one comment needed judgment
 defeats the point of running it unattended.
 
-**The Hard rules' force-push and rebase clearance stays exactly as written, unchanged.** History
-rewrites on a shared branch are Rule 4 territory — the doctrine's own Section 2's list names
-`git push --force`, `reset --hard`, and history rewrites explicitly, and they never yield to
-autonomy. If a fix genuinely needs one, stop and report it as blocked on a human, the same as the
-skill already does today.
+**No force-push under autonomy, on any branch.** The merge-conflict step above allows one on a branch
+of your own, and the Hard rules let the user clear one. Rule 4 outranks both. Resolve a conflict by
+merging the base branch into the PR branch and pushing normally, never by rebasing. If a fix genuinely
+needs `git push --force`, `reset --hard`, or another history rewrite, stop and report it as blocked on
+a human.
 
 ## Hard rules
 
