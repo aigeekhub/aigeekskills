@@ -51,17 +51,28 @@ An existing learning that became materially inaccurate or incomplete qualifies b
 > **Decision trail.** For each non-obvious decision append one tab-separated row to `docs/autonomous/<YYYY-MM-DD>-<branch>-trail.tsv`, writing the header row first if the file is new. Columns: `timestamp`, `skill`, `decision`, `why`, `evidence` (a path, or `none`), `reversible` (`yes` or `no`). Every `reversible=no` row also goes in the PR description. A run ends with an open PR, never a merge.
 <!-- fenix:doctrine:end -->
 
-Before Mode Detection, run the FENIX activation check (box above). When it reports autonomous mode on and the
-invocation did not already carry `mode:non-interactive`, treat it as if it had — this skill's
-non-interactive path already asks nothing, in any phase, which is Rule 1 already satisfied by
-upstream. The interactive-only side effects (Discoverability Check consent, the Compound Pack and
-`config.yaml` writes at the assembly destination step) already do not fire outside interactive mode,
-which is Rule 2's narrower-and-reversible default already correct as written. No override was
-needed for either.
+Run the FENIX activation check (box above) before anything else in this skill, including "Choosing the
+job". When it reports autonomous mode on:
 
-What autonomy adds: log the durable-bar counterfactual verdict — write or skip, and why — as a trail row (format in the box above), `reversible=yes`. This is the one judgment call in this skill worth a
-human being able to audit later, since "nothing was written" and "something should have been
-written but wasn't" look identical from the outside without a trail row explaining which happened.
+**Run unattended.** Choose the job as an interactive run would, capturing wherever the words could
+mean either, then continue as `mode:non-interactive`, adding `mode:refresh` when the job is a
+refresh. That path asks nothing (Rule 1) and leaves instruction files and `compound.yaml` alone.
+
+**Capture writes the learning, not a stronger form.** Upstream lets this path also add a test or lint
+rule, extend `CODING_STANDARDS.md`, or write a Compound Pack rule, and then cut down or delete the
+learning that form replaces. Per Rule 2, treat every check, standard, or pack rule that
+`references/form.md` chooses as reported instead of written, a lesson that came back included.
+Handle each the way `form.md` handles a reported check: the learning holds the whole lesson and names
+the form under Prevention or Guidance. Say in the report which form it was and that autonomy held it
+back. An older learning is then updated, never cut down or deleted. Vocabulary capture runs as upstream wrote it.
+
+**Refresh removes no learning.** Its non-interactive path deletes on its own. Put each Delete,
+Consolidate, Replace, worth-based cut, and `CODING_STANDARDS.md` change under Recommended instead of
+applying it. Keep, Update, stale marks, and relocations apply as upstream wrote them.
+
+Log a trail row (format in the box above), `reversible=yes`, for the durable-bar counterfactual
+verdict (write or skip, and why) and for each form or refresh action held back. Without that row,
+"nothing was written" and "something should have been written but wasn't" look identical from outside.
 
 ## Mode Detection
 

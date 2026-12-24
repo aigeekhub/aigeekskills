@@ -28,13 +28,16 @@ Strip a `mode:pipeline` token, a `size-cutoff:<N>` token, and every `proof-test:
 > **Decision trail.** For each non-obvious decision append one tab-separated row to `docs/autonomous/<YYYY-MM-DD>-<branch>-trail.tsv`, writing the header row first if the file is new. Columns: `timestamp`, `skill`, `decision`, `why`, `evidence` (a path, or `none`), `reversible` (`yes` or `no`). Every `reversible=no` row also goes in the PR description. A run ends with an open PR, never a merge.
 <!-- fenix:doctrine:end -->
 
-This skill has exactly one blocking point: Step 1's "stop and ask the user what to simplify" when no
-scope resolves. When the FENIX activation check reports autonomous mode on, treat an empty scope the
-same as the Preflight no-substantive-code case — report nothing to simplify and stop, rather than
-ask or invent a scope. Per Rule 2, declining to guess a scope is the reversible choice; picking one
-arbitrarily is not. Log the empty-scope outcome as a trail row (format in the box above), `reversible=yes`. Every
-other decision in this skill already resolves without asking (Step 3's skip-without-asking rule),
-so no further edit was needed.
+Standalone mode waits on a person in two places: it asks what to simplify when no scope resolves,
+and it reports findings before editing. Pipeline mode, which other skills and `/lfg` use, already
+does neither. When the FENIX activation check reports autonomous mode on and the run is standalone:
+
+- **Empty scope:** report nothing to simplify and stop. Per Rule 2, declining to guess a scope is the
+  reversible choice.
+- **Report first:** keep it. The report ends the run with every file unchanged, without waiting for a
+  pick. A request that says to just fix them still applies the fixes.
+
+Log either outcome as a trail row (format in the box above), `reversible=yes`.
 
 ## Step 1: Identify scope
 
