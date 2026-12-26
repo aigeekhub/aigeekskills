@@ -1,2 +1,3 @@
 timestamp	skill	decision	why	evidence	reversible
 2026-12-26T13:57:01Z	ce-commit-push-pr	Opened draft PR into main with the 12-commit subtree pull and FENIX text fixes as one PR; babysit skipped (babysit:off, draft); no merge	Invocation asked for a draft PR, babysit off and no merge; pushing a branch and opening a PR is the run's intended artifact, not a Rule 4 action	none	yes
+2026-12-26T14:03:57Z	pstack:babysit	PR #1 left draft and unmerged; no fixes needed, only Macroscope check still pending	No conflicts, no failing checks, no review threads or reviews; marking ready and merging are not mine to do under autonomy	none	yes
