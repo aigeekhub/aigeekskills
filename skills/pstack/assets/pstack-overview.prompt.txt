@@ -1,0 +1,25 @@
+Generated with Nano Banana 3, matching the colors and visual style of michael-denyer/agent-formal-verify.
+
+References:
+1. michael-denyer/pstack-claude, assets/pstack-overview.png (sole source of content, layout, and verbatim text)
+2. michael-denyer/agent-formal-verify, assets/formal-verify-overview-v4.png (definitive diagram color & style guide)
+3. michael-denyer/agent-formal-verify, assets/formal-verify-header.png (definitive lighting & perimeter style guide)
+
+Restyle the pstack overview diagram to match the calmer midnight-navy ink canvas, sleek interrupted chamfered electric-blue outer perimeter, refined steel-blue inner panels, luminous cyan signal accents, restrained warm-amber highlights, and wide open geometric typography of agent-formal-verify, while preserving 100% of pstack-overview.png's layout, diagram structure, icons, and verbatim text.
+
+Consistency refinements:
+- Clean symmetric two-way bracket under the architect amber root node pointing to arena and swarm (no dangling center stub).
+- Minimalist branching-trace outline glyph inside the amber why badge matching the stroke weight of how and unslop.
+- Harmonized stroke weights, chamfer angles, and dark-navy fills across every panel and icon.
+
+Verbatim text inventory preserved unchanged:
+- poteto-mode; Claude Code, Codex, Pi
+- Your request
+- Choose a playbook: Plan (amber highlight), Bugs, Features, Refactor; PRs, performance, investigations...
+- Plan and delegate: architect, arena, swarm
+- Review and verify: interrogate, Test, Measure
+- Verified work
+- Project playbooks / .agents/playbooks/; setup-pstack / Model and reasoning effort per role
+- Supporting skills: how, why, unslop
+
+Post-processing: stripped to RGB PNG (1344x756, IHDR/IDAT/IEND only, no C2PA/caBX chunks).
